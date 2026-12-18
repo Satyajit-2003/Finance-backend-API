@@ -10,7 +10,7 @@ In your Render web service, set the Build Command to `pip install -r requirement
 python production.py --mode light --gmail-poll
 ```
 
-Waitress starts the Flask API on Render's `PORT`. A daemon thread starts immediately and sleeps for 300 seconds between checks. With an empty checkpoint, its first check only saves the current Gmail history ID. Subsequent checks process newly added mail since the saved cursor, write matches to Sheets, and skip previously imported messages. [Render port binding](https://render.com/docs/web-services#port-binding)
+Waitress starts the Flask API on Render's `PORT`. A daemon thread starts immediately and sleeps for 300 seconds between checks. With an empty checkpoint, its first check only saves the current Gmail history ID. Subsequent checks process newly added mail, save only debit transactions to Sheets, and skip previously imported messages. Purchases made with credit cards still count as debits. The poller logs parsed credits and transactions with an unknown direction under `non_debit_skipped`. [Render port binding](https://render.com/docs/web-services#port-binding)
 
 Add these variables under **Environment** on the Render web service. Choose **Save only** if you want the variables to take effect on the next Git-triggered deploy. [Render environment variables](https://render.com/docs/configure-environment-variables)
 

@@ -71,6 +71,9 @@ class GmailPoller:
             if result is None:
                 return
             parsed, received = result
+            if parsed.tx_type != "debit":
+                counts.non_debit_skipped += 1
+                return
             timestamp = received or datetime.fromisoformat(parsed.date)
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=self.zone)

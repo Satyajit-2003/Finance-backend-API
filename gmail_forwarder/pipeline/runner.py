@@ -27,6 +27,7 @@ class RunCounts:
     unmatched: int = 0
     invalid_payload: int = 0
     matched: int = 0
+    non_debit_skipped: int = 0
     duplicates_skipped: int = 0
     saved: int = 0
 

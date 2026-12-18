@@ -10,6 +10,7 @@ from google.auth.exceptions import RefreshError
 
 from gmail_forwarder.config.settings import PACKAGE_DIR, load_settings
 from gmail_forwarder.gmail.client import GmailClient, GmailHistoryExpired, HistoryPage, Metadata, PlainMessage
+from gmail_forwarder.parser.models import ParsedTransaction
 from gmail_forwarder.pipeline.poll_state import Lease, PollState
 from gmail_forwarder.poller import GmailPoller, _poll_forever, start_polling
 from sheet_manager import SheetManager
@@ -61,6 +62,30 @@ class PollerTests(unittest.TestCase):
         write_batch = self.sheets.insert_gmail_transaction.call_args.kwargs["write_batch"]
         self.assertIs(write_batch.func, self.state.write)
         self.assertEqual(self.state.finish.call_args.kwargs["history_id"], "102")
+
+    def test_imports_credit_card_purchases_and_skips_incoming_credits(self):
+        self.gmail.history_pages.return_value = iter([HistoryPage(("credit-alert", "purchase-alert"), "102")])
+        self.gmail.plain_text.side_effect = [
+            PlainMessage("INR 100.00 was credited to your account ending in 0123.", NOW),
+            PlainMessage("A purchase of INR 1.00 was charged to your credit card ending 611. Merchant: PAPER GOODS.", NOW),
+        ]
+        counts = self.poller.tick(self.state)
+        self.assertEqual((counts.matched, counts.non_debit_skipped, counts.saved), (2, 1, 1))
+        self.sheets.insert_gmail_transaction.assert_called_once()
+        item = self.sheets.insert_gmail_transaction.call_args.args[0]
+        self.assertEqual(item["Amount"], Decimal("1.00"))
+        self.assertEqual(item["Merchant"], "PAPER GOODS - debit")
+        self.assertEqual(self.state.finish.call_args.kwargs["history_id"], "102")
+
+    def test_skips_transactions_with_unknown_direction(self):
+        parsed = ParsedTransaction(
+            amount=Decimal("1.00"), currency="INR", tx_type="unknown", merchant=None, date=NOW.isoformat(),
+        )
+        with patch.object(self.poller.extractor, "extract", return_value=parsed):
+            counts = self.poller.tick(self.state)
+        self.assertEqual((counts.matched, counts.non_debit_skipped, counts.saved), (1, 1, 0))
+        self.sheets.insert_gmail_transaction.assert_not_called()
+        self.assertEqual(self.state.finish.call_args.kwargs["history_id"], "101")
 
     def test_first_run_only_saves_the_cursor_and_next_run_imports_from_it(self):
         self.state.acquire.return_value = Lease(None, None, NOW)

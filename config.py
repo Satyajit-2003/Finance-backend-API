@@ -145,6 +145,7 @@ class SheetConfig:
     # Sheet names
     DASHBOARD_SHEET_NAME = "Dashboard"
     TRANSACTIONS_SHEET_NAME = "Transactions"
+    GMAIL_SYNC_TAB_NAME = "Gmail Sync"
 
     # Header row definition (mapped to fixed columns)
     HD_DATE = "Date"  # Column A
@@ -194,9 +195,7 @@ class AppConfig:
     """Flask application configuration."""
 
     # Flask settings (from environment)
-    SECRET_KEY = get_env_variable(
-        "SECRET_KEY", "your-secret-key-here-change-in-production"
-    )
+    SECRET_KEY = get_env_variable("SECRET_KEY")
     DEBUG = get_env_variable("DEBUG", "True").lower() == "true"
     PORT = int(get_env_variable("PORT", "5000"))
 

@@ -47,7 +47,7 @@ Environment variables are loaded from `.env` in dev; system env vars in producti
 - `API_KEY`, `SECRET_KEY`, `GSHEET_SHARED_WORKBOOK_ID`
 - `GOOGLE_PROJECT_ID`, `GOOGLE_PRIVATE_KEY_ID`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_CLIENT_EMAIL`, `GOOGLE_CLIENT_ID`
 
-Google credentials are **never stored as a file in production** — `config.get_google_credentials_info()` builds the credentials dict from individual env vars. See `credentials/google-credentials.json.example` for the expected shape.
+Google credentials are **never stored as a file in production** — `config.get_google_credentials_info()` builds the credentials dict from the individual variables in `.env.example`.
 
 ## API Conventions
 

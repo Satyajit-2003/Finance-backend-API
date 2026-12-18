@@ -146,7 +146,10 @@ def run_waitress_server(host="0.0.0.0", port=5000, threads=6, **kwargs):
             **kwargs,  # Allow override of any configuration
         }
 
-        # Start the server
+        if os.environ.get("GMAIL_POLL_ENABLED", "").strip().lower() == "true":
+            from gmail_forwarder.poller import start_polling
+
+            start_polling()
         serve(app, **waitress_config)
 
     except KeyboardInterrupt:
@@ -191,12 +194,12 @@ def run_performance_mode():
     )
 
 
-def run_light_mode():
+def run_light_mode(host="0.0.0.0", port=5000):
     """Run with lightweight configuration."""
     print("💡 Running in light mode")
     run_waitress_server(
-        host="0.0.0.0",
-        port=5000,
+        host=host,
+        port=port,
         threads=1,
         connection_limit=500,
         cleanup_interval=60,
@@ -219,6 +222,7 @@ def main():
 Examples:
   python production.py                    # Basic production server
   python production.py --mode light       # Lightweight mode (no heavy optimizations)
+  python production.py --mode light --gmail-poll
   python production.py --mode performance # High-performance mode
   python production.py --mode systemd     # Systemd-friendly mode
   python production.py --mode docker      # Docker-friendly mode
@@ -238,7 +242,7 @@ Examples:
     )
 
     parser.add_argument(
-        "--port", type=int, default=5000, help="Port to bind to (default: 5000)"
+        "--port", type=int, help="Port to bind to (default: PORT or 5000)"
     )
 
     parser.add_argument(
@@ -248,6 +252,11 @@ Examples:
     parser.add_argument(
         "--skip-checks", action="store_true", help="Skip configuration validation"
     )
+    parser.add_argument(
+        "--gmail-poll", action="store_true", help="Start Gmail polling alongside the API"
+    )
+    # Accept the previous Render start command when redeploying an existing service.
+    parser.add_argument("--gmail-bootstrap-hours", type=int, help=argparse.SUPPRESS)
 
     args = parser.parse_args()
 
@@ -256,6 +265,8 @@ Examples:
 
     # Setup environment
     setup_environment()
+    if args.gmail_poll:
+        os.environ["GMAIL_POLL_ENABLED"] = "true"
 
     # Check dependencies
     if not check_dependencies():
@@ -279,11 +290,12 @@ Examples:
             run_with_docker()
         elif args.mode == "performance":
             run_performance_mode()
-        elif args.mode == "light":
-            run_light_mode()
         else:
-            # Basic mode or custom configuration
-            run_waitress_server(host=args.host, port=args.port, threads=args.threads)
+            port = args.port if args.port is not None else int(os.getenv("PORT", 5000))
+            if args.mode == "light":
+                run_light_mode(host=args.host, port=port)
+            else:
+                run_waitress_server(host=args.host, port=port, threads=args.threads)
     except Exception as e:
         print(f"❌ Failed to start server: {e}")
         sys.exit(1)

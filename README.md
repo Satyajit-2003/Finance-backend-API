@@ -2,6 +2,8 @@
 
 A Flask-based REST API for parsing SMS transactions and logging them to Google Sheets. This application automatically extracts transaction information from bank SMS messages and organizes them in monthly spreadsheets with categorization and spending analytics.
 
+The optional [Gmail poller](gmail_forwarder/README.md) runs in the Render Flask process and saves matching Gmail transactions to the existing Google Sheets workbook.
+
 ## 🌟 Features
 
 - **SMS Transaction Parsing**: Intelligent parsing of bank SMS messages to extract transaction details
@@ -111,31 +113,11 @@ Before starting, ensure you have:
    - Click on the service account email
    - Go to "Keys" tab
    - Click "Add Key" → "Create new key"
-   - Select "JSON" format
    - Click "Create"
-
-5. **Download JSON Key**
-   - A JSON file will be downloaded automatically
-   - **⚠️ IMPORTANT**: Keep this file secure - it contains your private keys
-   - Rename it to `google-credentials.json` for easy reference
 
 ### 1.4 Extract Required Information
 
-Open the downloaded JSON file and note down these values:
-
-```json
-{
-  "type": "service_account",
-  "project_id": "your-project-id",
-  "private_key_id": "your-private-key-id",
-  "private_key": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n",
-  "client_email": "finance-sheets-service@your-project-id.iam.gserviceaccount.com",
-  "client_id": "your-client-id",
-  ...
-}
-```
-
-**You'll need**:
+Copy these service-account values into the matching `GOOGLE_*` variables shown in `.env.example`. Keep the source key outside the repository.
 
 - `project_id`
 - `private_key_id`
@@ -284,6 +266,8 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
    Start Command: python production.py --mode light
    ```
 
+   To run the API and Gmail polling in the same service, set the Start Command to `python production.py --mode light --gmail-poll` and configure [Gmail polling on Render](gmail_forwarder/README.md#configure-the-render-web-service).
+
 4. **Set Instance Type**
    - **Free Tier**: Select "Free" ⭐ **RECOMMENDED for personal projects**
      - 750 hours/month (enough for continuous use)
@@ -333,7 +317,7 @@ If the upload option isn't available, add each variable manually:
    **⚠️ Critical Notes**:
 
    - For `GOOGLE_PRIVATE_KEY`: Include the quotes and preserve all newlines (`\n`)
-   - Copy-paste the exact private key from your JSON file
+   - Paste the service-account private key with its original line breaks
    - Double-check all values for typos
 
 3. **Save Environment Variables**

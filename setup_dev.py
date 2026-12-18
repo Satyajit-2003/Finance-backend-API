@@ -4,7 +4,6 @@ Helps with initial setup and testing.
 """
 
 import os
-import json
 import shutil
 from pathlib import Path
 from dotenv import load_dotenv
@@ -21,7 +20,6 @@ def check_environment_variables():
 
     # Required environment variables with their default values from config
     required_env_vars = {
-        "SECRET_KEY": "your-secret-key-here-change-in-production",
         "API_KEY": "your-secure-api-key-here",
         "GSHEET_SHARED_WORKBOOK_ID": "your-shared-workbook-id-here",
         # Google Service Account credentials (required for deployment)
@@ -114,14 +112,6 @@ def check_setup():
         else:
             print(f"✗ {dir_name}/ directory missing")
 
-    # Check Google credentials
-    creds_file = Path("credentials") / "google-credentials.json"
-    if creds_file.exists():
-        print("✓ Google credentials file exists")
-    else:
-        print("✗ Google credentials file missing")
-        print("  Copy from: credentials/google-credentials.json.example")
-
     # Check SMS parser
     if os.path.exists("sms_parser"):
         print("✓ SMS parser module exists")
@@ -134,17 +124,12 @@ def check_setup():
     print("\n" + "=" * 50)
     print("Setup Status Summary:")
 
-    if creds_file.exists():
-        print("✓ Google credentials available")
-    else:
-        print("⚠️  Google credentials missing (test mode only)")
-
     if env_check_passed:
         print("✓ Environment variables configured")
     else:
         print("❌ Environment variables need attention")
 
-    return env_check_passed and creds_file.exists()
+    return env_check_passed
 
 
 def setup_development():
@@ -163,18 +148,9 @@ def setup_development():
 
     if env_example.exists() and not env_file.exists():
         shutil.copy2(env_example, env_file)
+        env_file.chmod(0o600)
         print(f"✓ Created .env from .env.example")
         print(f"⚠️  Please update .env with your actual values")
-
-    # Copy credential template if not exists
-    creds_example = Path("credentials") / "google-credentials.json.example"
-    creds_file = Path("credentials") / "google-credentials.json"
-
-    if creds_example.exists() and not creds_file.exists():
-        print(f"\nTo complete setup:")
-        print(f"1. Get Google Service Account credentials")
-        print(f"2. Save them as: {creds_file}")
-        print(f"3. Update .env with proper values")
 
     print("\nDevelopment setup complete!")
     print("Run 'python setup_dev.py' to check configuration status.")
@@ -192,7 +168,7 @@ if __name__ == "__main__":
             print("\n💡 NEXT STEPS:")
             print("1. Run 'python setup_dev.py setup' to create missing files")
             print("2. Update .env with your actual values")
-            print("3. Add Google credentials if needed")
+            print("3. Set the Google Sheets service-account variables in .env")
             print("4. Run 'python setup_dev.py' again to verify")
         else:
             print("\n🚀 System is ready to run!")

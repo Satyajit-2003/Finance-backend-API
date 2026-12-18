@@ -1,9 +1,21 @@
 .mypy_cache
-credentials\google-credentials.json
+/credentials/*.json
 logs/
 __pycache__
 sms_parser\__pycache__
 venv
 .env
+/.env.*
+!/.env.example
 .vscode/
 *.csv
+
+# Gmail forwarder account rules, OAuth credentials, and old local state
+/gmail_forwarder/.env.*
+!/gmail_forwarder/.env.example
+/gmail_forwarder/config.local.json
+/gmail_forwarder/config.local.yaml
+/gmail_forwarder/config.local.yml
+/gmail_forwarder/*secret*.json
+/gmail_forwarder/*.sqlite3*
+/gmail_forwarder/*token*.json

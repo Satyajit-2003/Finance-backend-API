@@ -127,12 +127,7 @@ The application uses environment variables for configuration. Key settings inclu
 
 ### Google Credentials
 
-The app supports **two methods** for Google authentication:
-
-1. **Static file**: Place `google-credentials.json` in `credentials/` folder
-2. **Dynamic generation**: Set `GOOGLE_*` environment variables (recommended for deployment)
-
-See `DEPLOYMENT.md` for detailed deployment instructions.
+Set the Google Sheets service-account variables from `.env.example` in your local `.env` or deployment environment. See the [Render setup](README.md#step-3-deploy-to-render) and [Gmail poller settings](gmail_forwarder/README.md#configure-the-render-web-service).
 
 ## Security
 

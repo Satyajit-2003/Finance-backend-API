@@ -233,8 +233,7 @@ class ComprehensiveTestSuite:
             # Check if services are initialized
             if not self.sheet_manager.service:
                 print("❌ Google services not initialized")
-                print("Please check your Google API credentials at:")
-                print("   credentials/google-credentials.json")
+                print("Check the Google Sheets service-account variables in .env.")
                 self.test_results["sheets"]["failed"] += 1
                 return False
 

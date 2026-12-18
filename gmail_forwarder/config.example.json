@@ -1,0 +1,33 @@
+{
+  "gmail": {
+    "account": "your-account@gmail.com",
+    "query": "",
+    "label_ids": [],
+    "lookback_hours": 48,
+    "max_messages": 250,
+    "max_message_bytes": 262144,
+    "max_plain_text_bytes": 32768
+  },
+  "filter": {
+    "allowed_senders": [],
+    "allowed_domains": [],
+    "include_keywords": [],
+    "exclude_keywords": [
+      "newsletter",
+      "daily digest"
+    ]
+  },
+  "parser": {
+    "default_currency": "INR",
+    "currency_aliases": {
+      "₹": "INR",
+      "Rs.": "INR",
+      "Rs": "INR"
+    },
+    "rules": []
+  },
+  "sync": {
+    "fallback_overlap_seconds": 300,
+    "lock_lease_seconds": 300
+  }
+}

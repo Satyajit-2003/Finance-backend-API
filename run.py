@@ -37,6 +37,12 @@ try:
 
     # Create necessary directories
     os.makedirs(AppConfig.LOGS_DIR, exist_ok=True)
+    if (not AppConfig.DEBUG or os.environ.get("WERKZEUG_RUN_MAIN") == "true") and (
+        os.environ.get("GMAIL_POLL_ENABLED", "").strip().lower() == "true"
+    ):
+        from gmail_forwarder.poller import start_polling
+
+        start_polling()
     app.run(
         port=AppConfig.PORT,
         debug=AppConfig.DEBUG,

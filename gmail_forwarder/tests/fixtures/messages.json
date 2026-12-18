@@ -1,0 +1,26 @@
+{
+  "transaction": {
+    "sender": "alerts@example-bank.example",
+    "subject": "Transaction alert",
+    "snippet": "INR 1,250.50 debited",
+    "text": "Example Bank alert: INR 1,250.50 debited at COFFEE SHOP on 2026-12-17.\nSynthetic account suffix 0000.\n"
+  },
+  "newsletter": {
+    "sender": "alerts@example-bank.example",
+    "subject": "Transaction alert newsletter",
+    "snippet": "Spend more with our new offers.",
+    "text": "A synthetic promotional message."
+  },
+  "otp": {
+    "sender": "alerts@example-bank.example",
+    "subject": "Transaction alert",
+    "snippet": "OTP for your purchase",
+    "text": "Your synthetic OTP is 000000."
+  },
+  "outside_sender": {
+    "sender": "alerts@example-bank.example.invalid",
+    "subject": "Transaction alert",
+    "snippet": "INR 1,250.50 debited",
+    "text": "Example Bank alert: INR 1,250.50 debited at COFFEE SHOP on 2026-12-17."
+  }
+}

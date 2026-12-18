@@ -5,10 +5,13 @@ Manages monthly sheet creation within a shared workbook, formatting, and data in
 
 import os
 import logging
+import re
 import psutil
+from google_auth_httplib2 import AuthorizedHttp
+from httplib2 import Http
 from datetime import datetime
 import time
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from googleapiclient.discovery import build
 from google.oauth2.service_account import Credentials
 from google.auth.exceptions import GoogleAuthError
@@ -19,9 +22,10 @@ from config import Paths, SheetConfig, TransactionTypes, AppConfig, ValidationRu
 class SheetManager:
     """Manages Google Sheets operations for the Finance SMS Logger."""
 
-    def __init__(self):
+    def __init__(self, *, request_timeout: int | None = None):
         self.logger = logging.getLogger(__name__)
         self.service = None
+        self.request_timeout = request_timeout
         self.shared_workbook_id = Paths.SHARED_WORKBOOK_ID
         self._initialize_services()  # Initialize Google Sheets API service
 
@@ -41,9 +45,12 @@ class SheetManager:
                 credentials_info, scopes=AppConfig.GOOGLE_SHEETS_SCOPES
             )
 
-            self.service = build(
-                "sheets", "v4", credentials=credentials, cache_discovery=False
+            transport = (
+                {"http": AuthorizedHttp(credentials, http=Http(timeout=self.request_timeout))}
+                if self.request_timeout is not None
+                else {"credentials": credentials}
             )
+            self.service = build("sheets", "v4", cache_discovery=False, **transport)
 
             self.logger.info("Google Sheets service initialized successfully")
 
@@ -359,39 +366,13 @@ class SheetManager:
         rgb_tuple = tuple(int(hex_color[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
         return (rgb_tuple[0], rgb_tuple[1], rgb_tuple[2])
 
-    def _find_vacant_row(self, sheet_name: str) -> int:
-        """Find the first vacant row (where first two columns are empty)."""
-        try:
-            # Read data from the specified sheet
-            range_name = f"{sheet_name}!A:B"
-            result = (
-                self.service.spreadsheets()
-                .values()
-                .get(spreadsheetId=self.shared_workbook_id, range=range_name)
-                .execute()
-            )
-
-            values = result.get("values", [])
-
-            # Return the last row
-            return len(values) + 1
-
-        except Exception as e:
-            self.logger.error(f"Error finding vacant row: {e}")
-            return 2  # Default to row 2 if error
-
-    def _get_amount_borne_by_me_formula(self, sheet_name: str) -> str:
-        # Get row number for formula (use the current vacant row)
-        vacant_row = self._find_vacant_row(sheet_name)
-
-        # Get column letters for formula
+    def _get_amount_borne_by_me_formula(self) -> str:
+        """Use the destination row chosen by Sheets at append time."""
         amount_col = SheetConfig.get_column_letter(SheetConfig.HD_AMOUNT)
-        friend_split_col = SheetConfig.get_column_letter(SheetConfig.HD_FRIEND_SPLIT)
-
-        # Build the formula for Amount Borne by Me
-        amount_borne_formula = f"=IF(AND({amount_col}{vacant_row}>0,{friend_split_col}{vacant_row}>=0),{amount_col}{vacant_row}-{friend_split_col}{vacant_row},{amount_col}{vacant_row})"
-
-        return amount_borne_formula
+        split_col = SheetConfig.get_column_letter(SheetConfig.HD_FRIEND_SPLIT)
+        amount = f"INDEX({amount_col}:{amount_col},ROW())"
+        split = f"INDEX({split_col}:{split_col},ROW())"
+        return f"=IF(AND({amount}>0,{split}>=0),{amount}-{split},{amount})"
 
     def get_or_create_monthly_sheet(self, date: datetime) -> str:
         """Get existing monthly sheet or create new one within the shared workbook."""
@@ -413,52 +394,84 @@ class SheetManager:
 
     def insert_transaction_data(
         self, transaction_data: Dict[str, Any], date: datetime, from_sms: bool = True
-    ) -> bool:
-        """Insert transaction data into the appropriate monthly sheet."""
+    ) -> Tuple[bool, int]:
+        """Append a transaction and report the row selected by Sheets."""
         try:
-            # Check if services are initialized
             if not self.service:
-                self.logger.error(
-                    "Google services not initialized. Please check credentials."
-                )
+                self.logger.error("Google services not initialized. Please check credentials.")
                 return False, -1
 
-            # Get or create monthly sheet
-            sheet_id = self.get_or_create_monthly_sheet(date)
+            self.get_or_create_monthly_sheet(date)
             sheet_name = self._generate_sheet_name(date)
-
-            # Find vacant row
-            vacant_row = self._find_vacant_row(sheet_name)
-
-            # Prepare data for insertion
-            if from_sms:
-                row_data = self._prepare_row_data(transaction_data, date, sheet_name)
-            else:
-                row_data = self._prepare_flattened_row_data(
-                    transaction_data, date, sheet_name
-                )
-
-            # Insert data
-            end_col = chr(ord("A") + len(SheetConfig.HEADER_ROW) - 1)
-            range_name = f"{sheet_name}!A{vacant_row}:{end_col}{vacant_row}"
-            self.service.spreadsheets().values().update(
+            row_data = (
+                self._prepare_row_data(transaction_data, date)
+                if from_sms
+                else self._prepare_flattened_row_data(transaction_data, date)
+            )
+            end_col = SheetConfig.get_column_letter(SheetConfig.HD_NOTES)
+            result = self.service.spreadsheets().values().append(
                 spreadsheetId=self.shared_workbook_id,
-                range=range_name,
-                valueInputOption="USER_ENTERED",  # Allow formulas
+                range=f"'{sheet_name}'!A1:{end_col}",
+                valueInputOption="USER_ENTERED",
+                insertDataOption="INSERT_ROWS",
                 body={"values": [row_data]},
             ).execute()
-
-            self.logger.info(
-                f"Transaction data inserted into '{sheet_name}' at row {vacant_row}"
-            )
-            return True, vacant_row
+            updated_range = result["updates"]["updatedRange"].rsplit("!", 1)[-1]
+            row = int(re.match(r"\$?[A-Z]+\$?(\d+)", updated_range)[1])
+            self._invalidate_sheet_cache(sheet_name)
+            self.logger.info("Transaction data inserted into '%s' at row %d", sheet_name, row)
+            return True, row
 
         except Exception as e:
             self.logger.error(f"Error inserting transaction data: {e}")
             return False, -1
 
+    def insert_gmail_transaction(
+        self, transaction_data: Dict[str, Any], date: datetime, dedup_key: str,
+        *, write_batch: Callable[[list[dict]], None] | None = None,
+    ) -> bool:
+        """Append parsed data and a unique write marker in one atomic Sheets request."""
+        if not self.service:
+            raise RuntimeError("Google Sheets service is unavailable.")
+        workbook = self.shared_workbook_id
+        self.get_or_create_monthly_sheet(date)
+        sheet_name = self._generate_sheet_name(date)
+        sheet_id = self._get_sheet_id_by_name(workbook, sheet_name)
+        row = self._prepare_flattened_row_data(transaction_data, date)
+        cells = [{"userEnteredValue": {"stringValue": str(value)}} for value in row]
+        cells[2] = {"userEnteredValue": {"numberValue": float(row[2])}}
+        cells[5] = {"userEnteredValue": {"numberValue": float(row[5])}}
+        cells[6] = {"userEnteredValue": {"formulaValue": row[6]}}
+        marker = f"gmail_{dedup_key}"
+        requests = [
+            {"appendCells": {"sheetId": sheet_id, "rows": [{"values": cells}], "fields": "userEnteredValue"}},
+            {"addNamedRange": {"namedRange": {
+                "namedRangeId": marker,
+                "name": marker,
+                "range": {
+                    "sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1,
+                    "startColumnIndex": 0, "endColumnIndex": 1,
+                },
+            }}},
+        ]
+        try:
+            if write_batch is None:
+                self.service.spreadsheets().batchUpdate(spreadsheetId=workbook, body={"requests": requests}).execute()
+            else:
+                write_batch(requests)
+        except Exception:
+            # A previous attempt may have committed even if its response was lost.
+            ranges = self.service.spreadsheets().get(
+                spreadsheetId=workbook, fields="namedRanges(namedRangeId,name)",
+            ).execute().get("namedRanges", [])
+            if any(item.get("namedRangeId") == marker and item.get("name") == marker for item in ranges):
+                return False
+            raise
+        self._invalidate_sheet_cache(sheet_name)
+        return True
+
     def _prepare_flattened_row_data(
-        self, transaction_data: Dict[str, Any], date: datetime, sheet_name: str
+        self, transaction_data: Dict[str, Any], date: datetime
     ) -> List[str]:
         """Prepare flattened row data for insertion."""
         account = transaction_data.get("Account", "ACCOUNT - 1234")
@@ -469,7 +482,7 @@ class SheetManager:
         notes = transaction_data.get("Notes", "")
 
         # Get formula for Amount Borne by Me
-        amount_borne_formula = self._get_amount_borne_by_me_formula(sheet_name)
+        amount_borne_formula = self._get_amount_borne_by_me_formula()
 
         # Prepare row data according to new 8-column structure
         row_data = [
@@ -485,7 +498,7 @@ class SheetManager:
         return row_data
 
     def _prepare_row_data(
-        self, transaction_data: Dict[str, Any], date: datetime, sheet_name: str
+        self, transaction_data: Dict[str, Any], date: datetime
     ) -> List[str]:
         """Prepare row data for insertion."""
         account = transaction_data.get("account", {})
@@ -513,7 +526,7 @@ class SheetManager:
                 amount = "0"
 
         # Get formula for Amount Borne by Me
-        amount_borne_formula = self._get_amount_borne_by_me_formula(sheet_name)
+        amount_borne_formula = self._get_amount_borne_by_me_formula()
 
         # Prepare row data according to new 8-column structure
         row_data = [
@@ -683,6 +696,8 @@ class SheetManager:
         - Key = Field name (from SheetConfig.HEADER_ROW)
         - Value = New value to be written
         """
+        if sheet_name == SheetConfig.GMAIL_SYNC_TAB_NAME:
+            return False
         try:
             if not self.service:
                 self.logger.error("Google services not initialized")
@@ -755,6 +770,8 @@ class SheetManager:
         Delete the entire row (row_index) from the given sheet_name.
         Adjusts Google Sheets accordingly (deletion shifts other rows up).
         """
+        if sheet_name == SheetConfig.GMAIL_SYNC_TAB_NAME:
+            return False
         try:
             if not self.service:
                 self.logger.error("Google services not initialized")

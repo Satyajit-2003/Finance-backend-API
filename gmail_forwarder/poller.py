@@ -74,17 +74,19 @@ class GmailPoller:
             if parsed.tx_type != "debit":
                 counts.non_debit_skipped += 1
                 return
+            instrument = parsed.instrument
+            if instrument is None or instrument.suffix is None:
+                counts.missing_account_number_skipped += 1
+                return
             timestamp = received or datetime.fromisoformat(parsed.date)
             if timestamp.tzinfo is None:
                 timestamp = timestamp.replace(tzinfo=self.zone)
             timestamp = timestamp.astimezone(self.zone)
-            instrument = parsed.instrument
-            account = f"{instrument.kind} - {instrument.suffix or 'Unknown'}" if instrument else "Unknown"
             notes = f"Currency {parsed.currency}" if parsed.currency != self.settings.parser.default_currency else ""
             item = {
                 "Merchant": f"{parsed.merchant or 'Gmail transaction'} - {parsed.tx_type}",
                 "Amount": parsed.amount,
-                "Account": account,
+                "Account": f"{instrument.kind} - {instrument.suffix}",
                 "Notes": notes,
             }
             key = transaction_key(self.sheets.shared_workbook_id, self.settings.gmail.account, message_id)

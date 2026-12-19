@@ -87,6 +87,22 @@ class PollerTests(unittest.TestCase):
         self.sheets.insert_gmail_transaction.assert_not_called()
         self.assertEqual(self.state.finish.call_args.kwargs["history_id"], "101")
 
+    def test_skips_debits_without_account_or_card_digits(self):
+        self.gmail.history_pages.return_value = iter([HistoryPage(("no-account", "no-digits", "masked-account"), "102")])
+        self.gmail.metadata.return_value = Metadata("alert@bank.example", "Debit transaction alert", None)
+        self.gmail.plain_text.side_effect = [
+            PlainMessage("INR 10.00 was debited. Merchant: PAPER GOODS.", NOW),
+            PlainMessage("INR 12.00 was debited from your savings account.", NOW),
+            PlainMessage("INR 55.00 was debited from your savings account XX407 via UPI.", NOW),
+        ]
+        counts = self.poller.tick(self.state)
+        self.assertEqual((counts.matched, counts.missing_account_number_skipped, counts.saved), (3, 2, 1))
+        self.sheets.insert_gmail_transaction.assert_called_once()
+        item = self.sheets.insert_gmail_transaction.call_args.args[0]
+        self.assertEqual(item["Account"], "ACCOUNT - 407")
+        self.assertEqual(item["Amount"], Decimal("55.00"))
+        self.assertEqual(self.state.finish.call_args.kwargs["history_id"], "102")
+
     def test_first_run_only_saves_the_cursor_and_next_run_imports_from_it(self):
         self.state.acquire.return_value = Lease(None, None, NOW)
         counts = self.poller.tick(self.state)

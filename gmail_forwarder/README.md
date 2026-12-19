@@ -42,7 +42,7 @@ Use the same workbook and mailbox across deploys. The poller checks lease owners
 
 When Gmail expires an existing cursor, the poller scans from the last successful check with a short overlap. If that timestamp is missing, it uses `sync.fallback_scan_hours` or `gmail.lookback_hours`. [Gmail sync and recovery](https://developers.google.com/workspace/gmail/api/guides/sync)
 
-Each tick screens headers and snippets before reading candidate text. Imports use the Gmail receipt time to the minute, a masked card or account suffix when available, and the usual Sheet columns. Rows with a non-default currency include the currency in Notes. A Sheets write marker allows the app to reconcile a retry when the original write committed but its reply was lost. Poll logs record aggregate counts and status codes.
+Each tick screens headers and snippets before reading candidate text. Imports require a visible three- or four-digit card or account suffix. Debit alerts without one are counted under `missing_account_number_skipped`. Imports use the Gmail receipt time to the minute and the usual Sheet columns. Rows with a non-default currency include the currency in Notes. A Sheets write marker allows the app to reconcile a retry when the original write committed but its reply was lost. Poll logs record aggregate counts and status codes.
 
 ## OAuth and local preview
 
